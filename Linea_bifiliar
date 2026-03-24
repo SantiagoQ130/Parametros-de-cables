@@ -1,0 +1,212 @@
+
+%  CÁLCULO DE PARÁMETROS EN LÍNEAS DE TRANSMISIÓN
+%  Topologías: cable bifilar / Cable coaxial
+clc; clear; close all;
+%% ── Constantes universales ───────────────────────────────
+MU0   = 4*pi*1e-7;
+EPS0  = 8.854187817e-12;
+%% ── Tablas de materiales ─────────────────────────────────
+metales = {
+    'Cobre',    5.80e7;
+    'Plata',    6.17e7;
+    'Aluminio', 3.50e7;
+    'Oro',      4.10e7;
+    'Personalizado', NaN
+};
+aislantes = {
+    'Polietileno', 2.26, 2e-4;
+    'Teflón',      2.10, 3e-4;
+    'Aire',        1.00, 0.0;
+    'Nylon',       3.00, 2e-2;
+    'Personalizado', NaN, NaN
+};
+%% =========================================================
+fprintf('HERRAMIENTA: PARÁMETROS DE LÍNEA (L,C,R,G)\n');
+%% ── Selección de topología ───────────────────────────────
+fprintf('\n  Seleccione la topología de la línea:\n');
+fprintf('    [1]  Cable bifilar (two-wire)\n');
+fprintf('    [2]  Cable coaxial\n');
+topologia = input('  Ingrese opción: ', 's');
+while ~ismember(topologia, {'1','2'})
+    topologia = input('  Valor inválido. Opción (1 o 2): ', 's');
+end
+%% ── Número y valores de frecuencias ──────────────────────
+fprintf('\n  ── Configuración de frecuencias ──\n');
+nf = 0;
+while nf < 1 || nf > 5
+    nf = input('  Número de frecuencias a evaluar (1 a 5): ');
+    if isempty(nf) || ~isnumeric(nf), nf = 0; end
+end
+fvec = zeros(1, nf);
+for k = 1:nf
+    fprintf('\n  Frecuencia %d de %d:\n', k, nf);
+    magnitud = input('    Valor numérico: ');
+    unidad   = input('    Unidad (Hz / kHz / MHz / GHz): ', 's');
+    switch lower(strtrim(unidad))
+        case 'khz', escala = 1e3;
+        case 'mhz', escala = 1e6;
+        case 'ghz', escala = 1e9;
+        otherwise,  escala = 1;
+    end
+    fvec(k) = magnitud * escala;
+end
+%% ── Material dieléctrico ─────────────────────────────────
+fprintf('\n  Material dieléctrico:\n');
+for k = 1:size(aislantes, 1)
+    fprintf('    [%d]  %s\n', k, aislantes{k,1});
+end
+sel_d = 0;
+while sel_d < 1 || sel_d > size(aislantes,1)
+    sel_d = input('  Selección: ');
+    if isempty(sel_d), sel_d = 0; end
+end
+if sel_d == size(aislantes,1)
+    er    = input('    Permitividad relativa εr: ');
+    tand  = input('    Factor de pérdidas tan δ: ');
+else
+    er   = aislantes{sel_d, 2};
+    tand = aislantes{sel_d, 3};
+    fprintf('    → εr = %.2f  |  tan δ = %.1e\n', er, tand);
+end
+eps_medio = er * EPS0;
+%% ── Material conductor ───────────────────────────────────
+fprintf('\n  Material conductor:\n');
+for k = 1:size(metales, 1)
+    fprintf('    [%d]  %s\n', k, metales{k,1});
+end
+sel_c = 0;
+while sel_c < 1 || sel_c > size(metales,1)
+    sel_c = input('  Selección: ');
+    if isempty(sel_c), sel_c = 0; end
+end
+if sel_c == size(metales,1)
+    sigma_metal = input('    Conductividad σ [S/m]: ');
+else
+    sigma_metal = metales{sel_c, 2};
+    fprintf('    → σ = %.3e S/m\n', sigma_metal);
+end
+%% ── Dimensiones geométricas ──────────────────────────────
+if strcmp(topologia, '1')
+    fprintf('\n  ── Geometría del par bifilar ──\n');
+    radio_a = input('    Radio del hilo conductor  a [m]: ');
+    sep_d   = input('    Distancia entre centros   d [m]: ');
+else
+    fprintf('\n  ── Geometría del cable coaxial ──\n');
+    radio_a = input('    Radio conductor interno       a [m]: ');
+    radio_b = input('    Radio interno del externo     b [m]: ');
+    radio_c = input('    Radio exterior del externo    c [m]: ');
+end
+%% ── Procesamiento por frecuencia ─────────────────────────
+tabla = zeros(nf, 5);   % columnas: L, C, R, G, código_régimen
+for idx = 1:nf
+    f_actual = fvec(idx);
+    omega    = 2 * pi * f_actual;
+    % Conductividad equivalente del dieléctrico
+    sigma_d = omega * eps_medio * tand;
+    if strcmp(topologia, '1')
+        %% ---- Par bifilar ----
+        f_trans  = 1 / (pi * MU0 * sigma_metal * radio_a^2);
+        ratio_f  = f_actual / f_trans;
+        lnDA     = log(sep_d / radio_a);
+        if ratio_f <= 1.0        % régimen de baja frecuencia
+            valL   = MU0/(4*pi) + (MU0/pi)*lnDA;
+            valR   = 2 / (sigma_metal * pi * radio_a^2);
+            cod_reg = 1;
+        else                     % régimen de alta frecuencia
+            delta  = sqrt(2 / (omega * MU0 * sigma_metal));
+            valL   = (MU0/pi) * lnDA;
+            valR   = 1 / (pi * radio_a * delta * sigma_metal);
+            cod_reg = 2;
+        end
+        valC = (pi * eps_medio) / lnDA;
+        valG = (pi * sigma_d)   / lnDA;
+    else
+        %% ---- Coaxial ----
+        f_trans  = min(1/(pi*MU0*sigma_metal*radio_a^2), ...
+                       1/(pi*MU0*sigma_metal*radio_b^2));
+        ratio_f  = f_actual / f_trans;
+        lnBA     = log(radio_b / radio_a);
+        if ratio_f <= 1.0        % régimen de baja frecuencia
+            term_ext = (1/(4*(radio_c^2 - radio_b^2))) * ...
+                       (radio_b^2 - 3*radio_c^2 + ...
+                        (4*radio_c^4/(radio_c^2 - radio_b^2)) * log(radio_c/radio_b));
+            valL    = (MU0/(2*pi)) * (lnBA + 0.25 + term_ext);
+            valR    = (1/(sigma_metal*pi)) * (1/radio_a^2 + 1/(radio_c^2 - radio_b^2));
+            cod_reg = 1;
+        else                     % régimen de alta frecuencia
+            delta  = sqrt(2 / (omega * MU0 * sigma_metal));
+            valL   = (MU0/(2*pi)) * lnBA;
+            valR   = (1/(2*pi*delta*sigma_metal)) * (1/radio_a + 1/radio_b);
+            cod_reg = 2;
+        end
+        valC = (2*pi*eps_medio) / lnBA;
+        valG = (2*pi*sigma_d)   / lnBA;
+    end
+    tabla(idx,:) = [valL, valC, valR, valG, cod_reg];
+end
+%% ── Presentación de resultados ───────────────────────────
+if strcmp(topologia,'1')
+    nombre_topo = 'Cable Bifilar';
+else
+    nombre_topo = 'Cable Coaxial';
+end
+fprintf('\n  ═══ Resultados: %s ═══\n', nombre_topo);
+separador = repmat('─', 1, 80);
+fprintf('  %s\n', separador);
+fprintf('  %-13s  %-16s  %-16s  %-16s  %-12s  %s\n', ...
+    'Frecuencia', 'L [H/m]', 'C [F/m]', 'R [Ω/m]', 'G [S/m]', 'Régimen');
+fprintf('  %s\n', separador);
+for idx = 1:nf
+    f_act  = fvec(idx);
+    L_val  = tabla(idx,1);
+    C_val  = tabla(idx,2);
+    R_val  = tabla(idx,3);
+    G_val  = tabla(idx,4);
+    regstr = regimen_str(tabla(idx,5));
+    fprintf('  %-13s  %-16s  %-16s  %-16s  %-12s  %s\n', ...
+        etiqueta_freq(f_act), ...
+        formato_SI(L_val,'H'), ...
+        formato_SI(C_val,'F'), ...
+        formato_SI(R_val,'Ω'), ...
+        formato_SI(G_val,'S'), ...
+        regstr);
+end
+fprintf('  %s\n\n', separador);
+%% =========================================================
+%  SUBRUTINAS LOCALES
+%% =========================================================
+function etq = etiqueta_freq(f)
+    if     f >= 1e9, etq = sprintf('%.4g GHz', f/1e9);
+    elseif f >= 1e6, etq = sprintf('%.4g MHz', f/1e6);
+    elseif f >= 1e3, etq = sprintf('%.4g kHz', f/1e3);
+    else,            etq = sprintf('%.4g Hz',  f);
+    end
+end
+function txt = formato_SI(val, unidad)
+    if val == 0
+        txt = sprintf('0 %s', unidad);
+        return
+    end
+    tabla_si = {
+        1e-9, 'G';  1e-6, 'M';  1e-3, 'k';  1e0,  '';
+        1e3,  'm';  1e6,  'µ';  1e9,  'n';  1e12, 'p'
+    };
+    av = abs(val);
+    for i = 1:size(tabla_si,1)
+        fac  = tabla_si{i,1};
+        pref = tabla_si{i,2};
+        esc  = av * fac;
+        if esc >= 1.0 && esc < 1000.0
+            nd  = max(0, 1 - floor(log10(esc)));
+            fmt = sprintf('%%.%df %s%s', nd, pref, unidad);
+            txt = sprintf(fmt, val * fac);
+            return
+        end
+    end
+    txt = sprintf('%.3e %s', val, unidad);
+end
+function s = regimen_str(cod)
+    if cod == 1, s = 'Baja frecuencia';
+    else,        s = 'Alta frecuencia ';
+    end
+end
