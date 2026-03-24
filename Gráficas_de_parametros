@@ -1,0 +1,194 @@
+%% =========================================================
+%  VISUALIZACIÓN DE PARÁMETROS vs FRECUENCIA
+%  Ejercicio 2.2 : Cable Bifilar
+%  Ejercicio 2.3 : Cable Coaxial
+%  Rango de análisis: 50 MHz → 1 GHz
+%% =========================================================
+clc; clear; close all;
+%% ── Constantes físicas ───────────────────────────────────
+MU0  = 4*pi*1e-7;
+EPS0 = 8.854187817e-12;
+%% ── Vector de frecuencias ────────────────────────────────
+F_INI = 50e6;
+F_FIN = 1e9;
+N_PTS = 3000;
+f     = linspace(F_INI, F_FIN, N_PTS);
+omega = 2*pi*f;
+f_MHz = f / 1e6;          % eje x en MHz (50 … 1000)
+%% ══════════════════════════════════════════════════════════
+%  2.2. Cable BIFILAR
+%  Conductor : Cobre,       sigma_c = 5.8e7  S/m
+%  Dieléctrico: Polietileno, eps_r  = 2.26,  tan_d = 2e-4
+%  Geometría  : a = 2 mm,   d = 2 cm
+%% ══════════════════════════════════════════════════════════
+a_A    = 2e-3;
+d_A    = 2e-2;
+sig_A  = 5.8e7;
+eps_A  = 2.26 * EPS0;
+tand_A = 2e-4;
+lnDA   = log(d_A / a_A);
+% Inductancia, constante en frecuencia
+L_A = (MU0/pi) * lnDA * ones(size(f));
+% Capacitancia — constante en frecuencia
+C_A = (pi * eps_A) / lnDA * ones(size(f));
+% Resistencia — depende de skin depth
+delta_A = sqrt(2 ./ (omega * MU0 * sig_A));
+R_A     = 1 ./ (pi * a_A * delta_A * sig_A);
+% Conductancia — crece linealmente con f
+G_A = (pi * omega .* eps_A * tand_A) / lnDA;
+%% ══════════════════════════════════════════════════════════
+%  2.3 — Cable COAXIAL
+%  Conductor : Plata,  sigma_c = 6.17e7 S/m
+%  Dieléctrico: Teflón, eps_r  = 2.1,   tan_d = 3e-4
+%  Geometría  : a = 1.5 mm, b = 4 mm, c = 5 mm
+%% ══════════════════════════════════════════════════════════
+a_B    = 1.5e-3;
+b_B    = 4e-3;
+sig_B  = 6.17e7;
+eps_B  = 2.1 * EPS0;
+tand_B = 3e-4;
+lnBA   = log(b_B / a_B);
+% Inductancia, constante en frecuencia
+L_B = (MU0/(2*pi)) * lnBA * ones(size(f));
+% Capacitancia — constante en frecuencia
+C_B = (2*pi * eps_B) / lnBA * ones(size(f));
+% Resistencia — skin effect
+delta_B = sqrt(2 ./ (omega * MU0 * sig_B));
+R_B     = (1 ./ (2*pi * delta_B * sig_B)) .* (1/a_B + 1/b_B);
+% Conductancia — proporcional a f
+G_B = (2*pi * omega .* eps_B * tand_B) / lnBA;
+%% ══════════════════════════════════════════════════════════
+%  PALETA DE COLORES (estilo oscuro)
+%% ══════════════════════════════════════════════════════════
+BG_FIG  = [0.059 0.067 0.090];   % fondo figura
+BG_AX   = [0.086 0.106 0.153];   % fondo ejes
+COL_TXT = [0.788 0.820 0.878];   % texto general
+COL_TTL = [0.910 0.918 0.941];   % títulos
+PALETA = [
+    0.310 0.765 0.969;   % azul  claro  → R
+    0.412 0.941 0.682;   % verde claro  → L
+    1.000 0.439 0.263;   % naranja      → C
+    0.808 0.576 0.847;   % violeta      → G
+];
+%  GRAFICAS
+% ── Datos para cada figura ────────────────────────────────
+% Estructura: { nombre, vector_y, escala, etiqueta_y, unidad_corta }
+datos_A = {
+    'Resistencia',  R_A, 1,    'R  [\Omega/m]', '\Omega/m';
+    'Inductancia',  L_A, 1e9,  'L  [nH/m]',    'nH/m';
+    'Capacitancia', C_A, 1e12, 'C  [pF/m]',    'pF/m';
+    'Conductancia', G_A, 1e9,  'G  [nS/m]',    'nS/m';
+};
+datos_B = {
+    'Resistencia',  R_B, 1,    'R  [\Omega/m]', '\Omega/m';
+    'Inductancia',  L_B, 1e9,  'L  [nH/m]',    'nH/m';
+    'Capacitancia', C_B, 1e12, 'C  [pF/m]',    'pF/m';
+    'Conductancia', G_B, 1e6,  'G  [\muS/m]',  '\muS/m';
+};
+titulos = {
+    '2.2  —  Cable Bifilar', ...
+    '2.3  —  Cable Coaxial'
+};
+subtitulos = {
+    'Cobre (\sigma=5.8\times10^7 S/m)  |  Polietileno (\epsilon_r=2.26, tan\delta=2\times10^{-4})  |  a=2mm, d=2cm', ...
+    'Plata (\sigma=6.17\times10^7 S/m)  |  Tefl\onn (\epsilon_r=2.1, tan\delta=3\times10^{-4})  |  a=1.5mm, b=4mm, c=5mm'
+};
+% Frecuencias de marcado (en Hz y MHz)
+f_marcas_hz  = [100e6, 1e9];
+f_marcas_mhz = f_marcas_hz / 1e6;
+for caso = 1:2
+    if caso == 1
+        datos = datos_A;
+    else
+        datos = datos_B;
+    end
+    fig = figure('Color', BG_FIG, 'Name', titulos{caso}, ...
+                 'NumberTitle', 'off', 'Position', [100 80 1200 680]);
+    % Supertítulo principal
+    annotation(fig, 'textbox', [0 0.955 1 0.04], ...
+        'String', titulos{caso}, ...
+        'HorizontalAlignment', 'center', ...
+        'VerticalAlignment',   'middle', ...
+        'FontSize', 13, 'FontWeight', 'bold', ...
+        'Color', [1 1 1], 'EdgeColor', 'none', ...
+        'BackgroundColor', 'none');
+    % Subtítulo con parámetros
+    annotation(fig, 'textbox', [0 0.915 1 0.035], ...
+        'String', subtitulos{caso}, ...
+        'HorizontalAlignment', 'center', ...
+        'VerticalAlignment',   'middle', ...
+        'FontSize', 8, 'FontWeight', 'normal', ...
+        'Color', [0.48 0.54 0.63], 'EdgeColor', 'none', ...
+        'BackgroundColor', 'none');
+    for p = 1:4
+        nombre_p = datos{p,1};
+        vec_y    = datos{p,2};
+        escala   = datos{p,3};
+        lbl_y    = datos{p,4};
+        unidad   = datos{p,5};
+        color_p  = PALETA(p,:);
+        y_graf   = vec_y * escala;
+        ax = subplot(2, 2, p);
+        set(ax, 'Color', BG_AX, ...
+                'XColor', [0.48 0.54 0.63], ...
+                'YColor', [0.48 0.54 0.63], ...
+                'GridColor',      [0.12 0.17 0.26], ...
+                'GridAlpha',      1.0, ...
+                'MinorGridColor', [0.12 0.17 0.26], ...
+                'MinorGridAlpha', 1.0, ...
+                'XGrid', 'on', 'YGrid', 'on', ...
+                'XMinorGrid', 'on', 'YMinorGrid', 'on', ...
+                'TickDir', 'in', 'FontSize', 8, ...
+                'LineWidth', 0.8);
+        hold(ax, 'on');
+        box(ax, 'on');
+        % Curva principal
+        plot(ax, f_MHz, y_graf, '-', ...
+             'Color', color_p, 'LineWidth', 2.2);
+        % Líneas de referencia verticales
+        for fv = [100 500]
+            xline(ax, fv, ':', 'Color', [1 1 1], ...
+                  'Alpha', 0.15, 'LineWidth', 0.7);
+        end
+        % Puntos y anotaciones en 100 MHz y 1 GHz
+        rango_y = max(y_graf) - min(y_graf);
+        if rango_y == 0, rango_y = max(y_graf) * 0.1; end
+        for fm = f_marcas_hz
+            [~, idx_m] = min(abs(f - fm));
+            xm  = f_MHz(idx_m);
+            ym  = y_graf(idx_m);
+            plot(ax, xm, ym, 'o', ...
+                 'MarkerFaceColor', color_p, ...
+                 'MarkerEdgeColor', [0.9 0.9 0.9], ...
+                 'MarkerSize', 5.5, 'LineWidth', 0.8, 'ZData', 5);
+            texto = sprintf('%.3g %s', ym, unidad);
+            text(ax, xm, ym + 0.04*rango_y, texto, ...
+                 'FontSize', 7.5, 'Color', color_p, ...
+                 'HorizontalAlignment', 'center', ...
+                 'VerticalAlignment', 'bottom');
+        end
+        % Límite x fijo
+        xlim(ax, [f_MHz(1) f_MHz(end)]);
+        % Ticks cada 100 MHz con sub-ticks cada 50
+        set(ax, 'XTick', 0:100:1000);
+        ax.XAxis.MinorTickValues = 50:50:1000;
+        % Etiquetas
+        xlabel(ax, 'Frecuencia  [MHz]', 'FontSize', 9, 'Color', COL_TXT);
+        ylabel(ax, lbl_y,               'FontSize', 9, 'Color', COL_TXT);
+        title(ax,  nombre_p, 'FontSize', 10, 'FontWeight', 'bold', ...
+              'Color', color_p);
+    end
+    % Ajuste de márgenes
+    set(fig, 'Units', 'normalized');
+    subplot_positions = [
+        0.07  0.54  0.40  0.35;
+        0.57  0.54  0.40  0.35;
+        0.07  0.08  0.40  0.35;
+        0.57  0.08  0.40  0.35;
+    ];
+    for p = 1:4
+        ax_arr = findobj(fig, 'type', 'axes');
+        % posicionamiento automático de subplot es suficiente
+    end
+end   % fin loop casos
+fprintf('\n  Figuras generadas: Caso A (Bifilar) y Caso B (Coaxial).\n\n');
